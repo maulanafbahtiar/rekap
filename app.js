@@ -83,11 +83,16 @@ function rentang() {
 const antara = (a, b) => semua().filter(t => t.date >= a && t.date <= b && !NETRAL.includes(t.desc));
 const chips = (list, val, attr) => '<div class="chips">' + list.map(([v, l]) => `<button type="button" ${attr}="${esc(v)}" class="${v === val ? 'on' : ''}">${esc(l)}</button>`).join('') + '</div>';
 
-function perKategori(list, kind) {
+const WARNA = ['#2ea69a','#e0765c','#5b7fd1','#e3b23c','#8e6cc4','#63b36b','#d9679c','#4fb6d6','#9a7b5f','#7d8f91','#b5c24a','#17695f'];
+function lingkaran(list, kind) {
   const a = list.filter(t => t.kind === kind), total = sum(a), g = {};
-  a.forEach(t => { g[t.cat] ??= {n: 0, p: {}}; g[t.cat].n += t.amount; g[t.cat].p[t.desc] = (g[t.cat].p[t.desc] || 0) + t.amount; });
   if (!total) return '<p class="empty">Belum ada transaksi di periode ini.</p>';
-  return Object.entries(g).sort((x, y) => y[1].n - x[1].n).map(([c, v]) => `<details><summary class="row"><span>${esc(c)} (${(v.n / total * 100).toFixed(1)}%)</span><b>${rp(v.n)}</b></summary>${Object.entries(v.p).map(([d, n]) => `<div class="row"><small>${esc(d)} (${(n / total * 100).toFixed(1)}%)</small><small>${rp(n)}</small></div>`).join('')}</details><div class="bar ${kind === 'out' ? 'o' : ''}" style="width:${v.n / total * 100}%"></div>`).join('');
+  a.forEach(t => { g[t.cat] ??= {n: 0, p: {}}; g[t.cat].n += t.amount; g[t.cat].p[t.desc] = (g[t.cat].p[t.desc] || 0) + t.amount; });
+  const urut = Object.entries(g).sort((x, y) => y[1].n - x[1].n), persen = n => (n / total * 100).toFixed(1) + '%';
+  let p = 0;
+  const irisan = urut.map(([, v], i) => `${WARNA[i % 12]} ${p}% ${p += v.n / total * 100}%`).join(',');
+  return `<div class="pie" role="img" aria-label="Grafik lingkaran" style="background:conic-gradient(${irisan})"></div><div class="row"><b>Total</b><b>${rp(total)}</b></div>`
+    + urut.map(([c, v], i) => `<details><summary class="row"><span><i class="dot" style="background:${WARNA[i % 12]}"></i>${esc(c)} (${persen(v.n)})</span><b>${rp(v.n)}</b></summary>${Object.entries(v.p).map(([d, n]) => `<div class="row"><small>${esc(d)} (${persen(n)})</small><small>${rp(n)}</small></div>`).join('')}</details>`).join('');
 }
 function tren(list, a, b) {
   const bulanan = (new Date(b) - new Date(a)) / 864e5 > 62, g = {};
@@ -96,6 +101,23 @@ function tren(list, a, b) {
   return Object.keys(g).length ? '<div class="trend">' + Object.keys(g).sort().map(k => `<div title="Masuk ${rp(g[k].in)}, keluar ${rp(g[k].out)}"><i style="height:${g[k].in / max * 120}px"></i><i style="height:${g[k].out / max * 120}px"></i><span>${k.slice(bulanan ? 5 : 8)}</span></div>`).join('') + '</div><small>Hijau: pemasukan. Merah: pengeluaran.</small>' : '<p class="empty">Grafik muncul setelah ada transaksi.</p>';
 }
 
+const periode = () => chips([['day','Hari ini'],['week','Minggu ini'],['month','Bulan ini'],['custom','Custom']], period, 'data-period')
+  + (period === 'custom' ? `<input type="date" id="from" value="${from}" aria-label="Dari"><input type="date" id="to" value="${to}" aria-label="Sampai">` : '');
+function chart() {
+  const [a, b] = rentang(), l = antara(a, b);
+  return periode() + `<h2>Pengeluaran</h2>${lingkaran(l, 'out')}<h2>Pemasukan</h2>${lingkaran(l, 'in')}<h2>Tren pemasukan dan pengeluaran</h2>${tren(l, a, b)}`;
+}
+function saldo() {
+  // Sisa Bulan Lalu hanya dihitung dari Januari agar saldo tidak dobel.
+  const s = Object.fromEntries(SUMBER.map(x => [x, 0]));
+  semua().filter(t => !t.error && !(t.desc === 'Sisa Bulan Lalu' && t.date.slice(5, 7) !== '01')).forEach(t => {
+    const k = t.source === 'Dompet' ? 'Cash' : t.source;
+    if (k in s) s[k] += t.kind === 'in' ? t.amount : -t.amount;
+  });
+  return `<section class="saldo">Total uang<b>${rp(Object.values(s).reduce((x, y) => x + y, 0))}</b></section>`
+    + SUMBER.map(x => `<div class="row"><span>${x}</span><b class="${s[x] < 0 ? 'out' : ''}">${rp(s[x])}</b></div>`).join('');
+}
+function money() { return `<div id="bal">${saldo()}</div><details><summary class="row"><b>Pindah dana antar sumber</b></summary>${move()}</details>`; }
 function home() {
   const [a, b, pa, pb] = rentang(), l = antara(a, b), prev = antara(pa, pb);
   const out = l.filter(t => t.kind === 'out'), masuk = sum(l) - sum(out), keluar = sum(out);
@@ -103,23 +125,20 @@ function home() {
   const akhir = b < today() ? b : today(), n = Math.max(1, Math.round((new Date(akhir) - new Date(a)) / 864e5) + 1);
   const g = {}; out.forEach(t => g[t.cat] = (g[t.cat] || 0) + t.amount);
   const top = Object.entries(g).sort((x, y) => y[1] - x[1])[0];
-  return chips([['day','Hari ini'],['week','Minggu ini'],['month','Bulan ini'],['custom','Custom']], period, 'data-period')
-    + (period === 'custom' ? `<input type="date" id="from" value="${from}" aria-label="Dari"><input type="date" id="to" value="${to}" aria-label="Sampai">` : '')
+  return periode()
     + `<section class="saldo">Saldo bersih<b>${rp(masuk - keluar)}</b><div><span>Masuk<br>${rp(masuk)}</span><span>Keluar<br>${rp(keluar)}</span></div></section>
     <h2>Insight</h2>
     <div class="row"><span>Pengeluaran terbesar</span><b>${top ? esc(top[0]) + ', ' + rp(top[1]) : '-'}</b></div>
     <div class="row"><span>Rata-rata keluar per hari</span><b>${rp(keluar / n)}</b></div>
     <div class="row"><span>Dibanding periode lalu</span><b>${lalu ? (keluar >= lalu ? 'Naik ' : 'Turun ') + Math.abs((keluar - lalu) / lalu * 100).toFixed(0) + '%' : 'Belum ada data'}</b></div>
-    <h2>Pemasukan vs pengeluaran</h2>${tren(l, a, b)}
-    <h2>Pengeluaran per kategori</h2>${perKategori(l, 'out')}
-    <h2>Pemasukan per kategori</h2>${perKategori(l, 'in')}`;
+    <h2>Transaksi terakhir</h2>${rows(5)}`;
 }
 
 let shown = [];
-function rows() {
-  shown = semua().filter(t => (!filter.cat || t.cat === filter.cat) && (!filter.date || t.date === filter.date) && [t.desc, t.note, t.source].join(' ').toLowerCase().includes(filter.q.toLowerCase()))
+function rows(batas) {
+  shown = semua().filter(t => batas || (!filter.cat || t.cat === filter.cat) && (!filter.date || t.date === filter.date) && [t.desc, t.note, t.source].join(' ').toLowerCase().includes(filter.q.toLowerCase()))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.row || 999) - (a.row || 999));
-  return shown.slice(0, 150).map((t, i) => `<div class="row" data-i="${i}" role="button" tabindex="0"><span>${esc(t.desc)}<br><small>${t.date}, ${esc(t.source)} ${esc(t.note)} ${t.error ? '(gagal: ' + esc(t.error) + ')' : t.pending ? '(menunggu)' : ''}</small></span><span class="${t.kind}">${t.kind === 'in' ? '+' : '-'} ${rp(t.amount)}</span></div>`).join('') || '<p class="empty">Tidak ada transaksi.</p>';
+  return shown.slice(0, batas || 150).map((t, i) => `<div class="row" data-i="${i}" role="button" tabindex="0"><span>${esc(t.desc)}<br><small>${t.date}, ${esc(t.source)} ${esc(t.note)} ${t.error ? '(gagal: ' + esc(t.error) + ')' : t.pending ? '(menunggu)' : ''}</small></span><span class="${t.kind}">${t.kind === 'in' ? '+' : '-'} ${rp(t.amount)}</span></div>`).join('') || '<p class="empty">Tidak ada transaksi.</p>';
 }
 function history() {
   const cats = [...new Set(semua().map(t => t.cat))];
@@ -127,15 +146,15 @@ function history() {
 }
 const options = (sel) => SUMBER.map(s => `<option ${s === sel ? 'selected' : ''}>${s}</option>`).join('');
 function move() {
-  return `<h2>Pindah dana antar sumber</h2><form id="mform">Dari<select id="a">${options('Brimo')}</select>Ke<select id="b">${options('Cash')}</select>Nominal<input id="mamt" inputmode="numeric" required>Tanggal<input type="date" id="mdate" value="${today()}" min="2027-01-01" max="2027-12-31" required><button class="primary">Pindahkan</button></form>`;
+  return `<form id="mform">Dari<select id="a">${options('Brimo')}</select>Ke<select id="b">${options('Cash')}</select>Nominal<input id="mamt" inputmode="numeric" required>Tanggal<input type="date" id="mdate" value="${today()}" min="2027-01-01" max="2027-12-31" required><button class="primary">Pindahkan</button></form>`;
 }
 function render() {
   if (!token) return;
   $('#status').textContent = loading ? 'Memuat data dari spreadsheet…' : queue.length ? queue.length + ' catatan belum terkirim' : 'Tersinkron';
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  if (tab === 'move' && $('#mform')) return;
+  if (tab === 'money' && $('#bal')) { $('#bal').innerHTML = saldo(); return; }
   if (tab === 'history' && $('#list')) { $('#list').innerHTML = rows(); return; }
-  $('#view').innerHTML = {home, history, move}[tab]();
+  $('#view').innerHTML = {home, chart, history, money}[tab]();
 }
 
 const angka = v => Number(String(v).replace(/\D/g, ''));
@@ -143,29 +162,31 @@ const format = el => el.value = angka(el.value) ? angka(el.value).toLocaleString
 
 function formTx(old) {
   if (!data.pos.out.length) return toast('Tunggu data pertama selesai dimuat');
-  let kind = old?.kind || 'out', desc = old?.desc || '', source = old?.source || get('source', 'Cash');
+  let kind = old?.kind || 'out', desc = old?.desc || '', source = old?.source || get('source', 'Cash'), cat = old?.cat || '';
   const d = $('#sheet');
-  d.innerHTML = `<form id="f"><div id="k"></div><input id="amount" inputmode="numeric" placeholder="Rp 0" aria-label="Nominal" value="${old ? old.amount.toLocaleString('id-ID') : ''}"><div id="p"></div><div id="s"></div><input type="date" id="date" min="2027-01-01" max="2027-12-31" value="${old?.date || today()}" required><input id="note" placeholder="Catatan (opsional)" value="${esc(old?.note || '')}"><button class="primary">Simpan</button> <button type="button" id="close">Batal</button></form>`;
+  d.innerHTML = `<form id="f"><div id="k"></div><input id="amount" inputmode="numeric" placeholder="Rp 0" aria-label="Nominal" value="${old ? old.amount.toLocaleString('id-ID') : ''}"><small>Kategori</small><div id="c"></div><small>Keterangan</small><div id="p"></div><small>Sumber dana</small><div id="s"></div><input type="date" id="date" min="2027-01-01" max="2027-12-31" value="${old?.date || today()}" required><input id="note" placeholder="Catatan (opsional)" value="${esc(old?.note || '')}"><button class="primary">Simpan</button> <button type="button" id="close">Batal</button></form>`;
   const draw = () => {
     d.querySelector('#k').innerHTML = chips([['out','Pengeluaran'],['in','Pemasukan']], kind, 'data-k');
-    d.querySelector('#p').innerHTML = chips(data.pos[kind].map(p => [p.desc, p.desc]), desc, 'data-p');
+    d.querySelector('#c').innerHTML = chips([...new Set(data.pos[kind].map(p => p.cat))].map(c => [c, c]), cat, 'data-c');
+    d.querySelector('#p').innerHTML = cat ? chips(data.pos[kind].filter(p => p.cat === cat).map(p => [p.desc, p.desc]), desc, 'data-p') : '<p><small>Pilih kategori dulu</small></p>';
     d.querySelector('#s').innerHTML = chips(SUMBER.map(s => [s, s]), source, 'data-s');
   };
   draw();
   d.querySelector('form').onclick = e => {
     const x = e.target.dataset;
-    if (x.k) { kind = x.k; desc = ''; }
+    if (x.k) { kind = x.k; cat = desc = ''; }
+    if (x.c) { cat = x.c; desc = ''; }
     if (x.p) desc = x.p;
     if (x.s) source = x.s;
-    if (x.k || x.p || x.s) draw();
+    if (x.k || x.c || x.p || x.s) draw();
     if (e.target.id === 'close') d.close();
   };
   d.querySelector('#amount').oninput = e => format(e.target);
   d.querySelector('form').onsubmit = e => {
     e.preventDefault();
-    const amount = angka(d.querySelector('#amount').value), p = data.pos[kind].find(p => p.desc === desc);
+    const amount = angka(d.querySelector('#amount').value), p = data.pos[kind].find(p => p.desc === desc && p.cat === cat);
     if (!amount) return toast('Isi nominal lebih dari 0');
-    if (!p) return toast('Pilih pos dulu');
+    if (!p) return toast('Pilih kategori dan keterangan dulu');
     const t = {kind, amount, desc, cat: p.cat, source, date: d.querySelector('#date').value, note: d.querySelector('#note').value.trim()};
     set('source', source);
     if (!old) return kirim([t]);

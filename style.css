@@ -1,6 +1,6 @@
 :root{--t:#2ea69a;--d:#17695f;--ink:#143330;--mute:#64807c;--line:#d9ecea;--red:#c4553d}
 *{box-sizing:border-box;margin:0}
-body{font:16px/1.45 "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:#fff;padding-bottom:170px;font-variant-numeric:tabular-nums}
+body{font:16px/1.45 "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:#fff;padding-bottom:110px;font-variant-numeric:tabular-nums}
 header,main{max-width:560px;margin:auto;padding:16px}
 h1{font-size:1.4rem}h2{font-size:1rem;margin:24px 0 10px}
 header p,small{color:var(--mute);font-size:.82rem}
@@ -20,8 +20,10 @@ input,select{width:100%;margin:4px 0 10px}
 .trend i{width:10px;background:var(--t);border-radius:4px 4px 0 0}
 .trend i+i{background:var(--red)}
 .trend span{width:100%;text-align:center}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#ffffffc7;backdrop-filter:blur(14px);border-top:1px solid var(--line)}
-nav #add{grid-column:1/-1;grid-row:1;min-height:54px}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:1fr 1fr 64px 1fr 1fr;gap:4px;align-items:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#ffffffc7;backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+nav button{border:0;background:none;padding:6px 0;font-size:.82rem}
+nav .on{border-radius:12px}
+nav #add{background:var(--t);width:60px;height:60px;border-radius:50%;font-size:2rem;padding:0;margin-top:-28px;box-shadow:0 6px 18px #2ea69a66}
 dialog{width:min(560px,100%);max-width:100%;max-height:92vh;margin:auto auto 0;border:0;border-radius:22px 22px 0 0;padding:18px;color:inherit}
 dialog[open]{animation:up .2s ease}
 dialog::backdrop{background:#14333066}
@@ -30,3 +32,6 @@ dialog::backdrop{background:#14333066}
 #amount{font-size:1.8rem;font-weight:700}
 .empty{padding:28px;text-align:center;color:var(--mute)}
 #toast{position:fixed;top:12px;left:12px;right:12px;margin:auto;max-width:400px;padding:12px;border-radius:12px;background:var(--ink);color:#fff;text-align:center;display:none;z-index:9}
+.pie{width:210px;height:210px;border-radius:50%;margin:8px auto 14px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:8px}
+#mform{margin-top:12px}summary{cursor:pointer}
