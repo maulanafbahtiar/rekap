@@ -6,17 +6,19 @@
 <meta name="theme-color" content="#2ea69a">
 <title>Rekap Keuangan 2027</title>
 <link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
 <script src="https://accounts.google.com/gsi/client" async></script>
 </head>
 <body>
-<header><h1>Rekap Keuangan 2027</h1><p id="status"></p></header>
+<header><h1 id="title">Halo, ini keuanganmu</h1><p>Rekap Keuangan 2027 <span id="status"></span></p></header>
 <main id="view"></main>
 <nav>
-  <button data-tab="home">Beranda</button>
-  <button data-tab="history">Riwayat</button>
-  <button id="add" class="primary">+ Tambah Transaksi</button>
-  <button data-tab="move">Pindah Dana</button>
+  <button data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>Beranda</button>
+  <button data-tab="chart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 21v-8M12 21V4M18 21v-5"/></svg>Grafik</button>
+  <button id="add" aria-label="Tambah transaksi">+</button>
+  <button data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>Riwayat</button>
+  <button data-tab="money"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h16v3h2v11H3zM16 14h1"/></svg>Dompet</button>
 </nav>
 <dialog id="sheet"></dialog>
 <div id="toast" role="status"></div>

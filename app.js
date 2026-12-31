@@ -83,16 +83,17 @@ function rentang() {
 const antara = (a, b) => semua().filter(t => t.date >= a && t.date <= b && !NETRAL.includes(t.desc));
 const chips = (list, val, attr) => '<div class="chips">' + list.map(([v, l]) => `<button type="button" ${attr}="${esc(v)}" class="${v === val ? 'on' : ''}">${esc(l)}</button>`).join('') + '</div>';
 
-const WARNA = ['#2ea69a','#e0765c','#5b7fd1','#e3b23c','#8e6cc4','#63b36b','#d9679c','#4fb6d6','#9a7b5f','#7d8f91','#b5c24a','#17695f'];
+const WARNA = ['#7c5cff','#14b8a6','#f59e0b','#ee4f7a','#3b82f6','#84cc16','#a855f7','#06b6d4','#f97316','#64748b'];
+const warna = s => WARNA[[...s].reduce((n, c) => n + c.charCodeAt(0), 0) % WARNA.length];
 function lingkaran(list, kind) {
   const a = list.filter(t => t.kind === kind), total = sum(a), g = {};
-  if (!total) return '<p class="empty">Belum ada transaksi di periode ini.</p>';
-  a.forEach(t => { g[t.cat] ??= {n: 0, p: {}}; g[t.cat].n += t.amount; g[t.cat].p[t.desc] = (g[t.cat].p[t.desc] || 0) + t.amount; });
-  const urut = Object.entries(g).sort((x, y) => y[1].n - x[1].n), persen = n => (n / total * 100).toFixed(1) + '%';
+  if (!total) return '<p class="card empty">Belum ada transaksi di periode ini.</p>';
+  a.forEach(t => g[t.cat] = (g[t.cat] || 0) + t.amount);
+  const urut = Object.entries(g).sort((x, y) => y[1] - x[1]);
   let p = 0;
-  const irisan = urut.map(([, v], i) => `${WARNA[i % 12]} ${p}% ${p += v.n / total * 100}%`).join(',');
-  return `<div class="pie" role="img" aria-label="Grafik lingkaran" style="background:conic-gradient(${irisan})"></div><div class="row"><b>Total</b><b>${rp(total)}</b></div>`
-    + urut.map(([c, v], i) => `<details><summary class="row"><span><i class="dot" style="background:${WARNA[i % 12]}"></i>${esc(c)} (${persen(v.n)})</span><b>${rp(v.n)}</b></summary>${Object.entries(v.p).map(([d, n]) => `<div class="row"><small>${esc(d)} (${persen(n)})</small><small>${rp(n)}</small></div>`).join('')}</details>`).join('');
+  const irisan = urut.map(([, n], i) => `${WARNA[i % 10]} ${p}% ${p += n / total * 100}%`).join(',');
+  return `<div class="card donut"><div class="pie" role="img" aria-label="Grafik donat" style="background:conic-gradient(${irisan})"></div><div class="legend">`
+    + urut.map(([c, n], i) => `<div><span><i class="dot" style="background:${WARNA[i % 10]}"></i>${esc(c)}<br><small>${rp(n)}</small></span><b>${Math.round(n / total * 100)}%</b></div>`).join('') + '</div></div>';
 }
 function tren(list, a, b) {
   const bulanan = (new Date(b) - new Date(a)) / 864e5 > 62, g = {};
@@ -101,23 +102,45 @@ function tren(list, a, b) {
   return Object.keys(g).length ? '<div class="trend">' + Object.keys(g).sort().map(k => `<div title="Masuk ${rp(g[k].in)}, keluar ${rp(g[k].out)}"><i style="height:${g[k].in / max * 120}px"></i><i style="height:${g[k].out / max * 120}px"></i><span>${k.slice(bulanan ? 5 : 8)}</span></div>`).join('') + '</div><small>Hijau: pemasukan. Merah: pengeluaran.</small>' : '<p class="empty">Grafik muncul setelah ada transaksi.</p>';
 }
 
-const periode = () => chips([['day','Hari ini'],['week','Minggu ini'],['month','Bulan ini'],['custom','Custom']], period, 'data-period')
+const periode = () => chips([['day','Hari ini'],['week','Minggu ini'],['month','Bulan ini'],['custom','Kustom']], period, 'data-period')
   + (period === 'custom' ? `<input type="date" id="from" value="${from}" aria-label="Dari"><input type="date" id="to" value="${to}" aria-label="Sampai">` : '');
 function chart() {
-  const [a, b] = rentang(), l = antara(a, b);
-  return periode() + `<h2>Pengeluaran</h2>${lingkaran(l, 'out')}<h2>Pemasukan</h2>${lingkaran(l, 'in')}<h2>Tren pemasukan dan pengeluaran</h2>${tren(l, a, b)}`;
+  const [a, b] = rentang(), l = antara(a, b), m = sum(l.filter(t => t.kind === 'in')), k = sum(l) - m, max = Math.max(m, k, 1);
+  return periode() + `<h2>Pengeluaran per kategori</h2>${lingkaran(l, 'out')}<h2>Pemasukan per kategori</h2>${lingkaran(l, 'in')}
+  <h2>Pemasukan vs pengeluaran</h2><div class="card"><p>Pemasukan ${rp(m)}</p><div class="bar" style="width:${m / max * 100}%"></div><p>Pengeluaran ${rp(k)}</p><div class="bar o" style="width:${k / max * 100}%"></div><br></div>
+  <h2>Tren</h2>${tren(l, a, b)}`;
 }
+const bulanIni = () => semua().filter(t => !t.error && t.date.slice(0, 7) === today().slice(0, 7));
+const sumberDari = t => t.source === 'Dompet' ? 'Cash' : t.source;
 function saldo() {
-  // Sisa Bulan Lalu hanya dihitung dari Januari agar saldo tidak dobel.
   const s = Object.fromEntries(SUMBER.map(x => [x, 0]));
-  semua().filter(t => !t.error && !(t.desc === 'Sisa Bulan Lalu' && t.date.slice(5, 7) !== '01')).forEach(t => {
-    const k = t.source === 'Dompet' ? 'Cash' : t.source;
-    if (k in s) s[k] += t.kind === 'in' ? t.amount : -t.amount;
-  });
-  return `<section class="saldo">Total uang<b>${rp(Object.values(s).reduce((x, y) => x + y, 0))}</b></section>`
-    + SUMBER.map(x => `<div class="row"><span>${x}</span><b class="${s[x] < 0 ? 'out' : ''}">${rp(s[x])}</b></div>`).join('');
+  bulanIni().forEach(t => s[sumberDari(t)] += t.kind === 'in' ? t.amount : -t.amount);
+  return `<section class="saldo">Total saldo bulan ini<b>${rp(Object.values(s).reduce((x, y) => x + y, 0))}</b></section><h2>Per sumber dana</h2><div class="card">`
+    + SUMBER.map(x => `<div class="row"><span>${x}</span><b class="${s[x] < 0 ? 'out' : ''}">${rp(s[x])}</b></div>`).join('')
+    + '</div><p><small>Saldo = semua pemasukan dan pengeluaran bulan ini, termasuk Balancing.</small></p>';
 }
-function money() { return `<div id="bal">${saldo()}</div><details><summary class="row"><b>Pindah dana antar sumber</b></summary>${move()}</details>`; }
+function money() { return `<div id="bal">${saldo()}</div><button id="awal" class="primary wide">Atur saldo bulan lalu</button><details><summary class="row"><b>Pindah dana antar sumber</b></summary>${move()}</details>`; }
+const sisa = s => bulanIni().find(t => t.desc === 'Sisa Bulan Lalu' && t.kind === 'in' && sumberDari(t) === s);
+function formAwal() {
+  if (queue.length) return toast('Tunggu catatan terkirim dulu');
+  const d = $('#sheet'), lama = SUMBER.map(sisa);
+  d.onclick = e => { if (e.target.id === 'x') d.close(); };
+  d.innerHTML = '<form id="fa"><h2>Saldo bulan lalu</h2>' + SUMBER.map((s, i) => `<label>${s}<input inputmode="numeric" data-s="${s}" value="${lama[i] ? lama[i].amount.toLocaleString('id-ID') : ''}"></label>`).join('') + '<button class="primary">Simpan</button> <button type="button" id="x">Batal</button></form>';
+  d.querySelector('form').oninput = e => format(e.target);
+  d.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const baru = [];
+    d.querySelectorAll('input').forEach((el, i) => {
+      const amount = angka(el.value), o = lama[i];
+      const t = {kind: 'in', amount, desc: 'Sisa Bulan Lalu', cat: 'Balancing', source: el.dataset.s, date: o ? o.date : today().slice(0, 8) + '01', note: o ? o.note : ''};
+      if (!o && amount) baru.push(t);
+      else if (o && !amount) ubah({action: 'del', old: [o]}, 'Saldo dihapus');
+      else if (o && amount !== o.amount) ubah({action: 'edit', old: [o], tx: [t]}, 'Saldo diperbarui');
+    });
+    if (baru.length) kirim(baru); else d.close();
+  };
+  d.showModal();
+}
 function home() {
   const [a, b, pa, pb] = rentang(), l = antara(a, b), prev = antara(pa, pb);
   const out = l.filter(t => t.kind === 'out'), masuk = sum(l) - sum(out), keluar = sum(out);
@@ -125,20 +148,21 @@ function home() {
   const akhir = b < today() ? b : today(), n = Math.max(1, Math.round((new Date(akhir) - new Date(a)) / 864e5) + 1);
   const g = {}; out.forEach(t => g[t.cat] = (g[t.cat] || 0) + t.amount);
   const top = Object.entries(g).sort((x, y) => y[1] - x[1])[0];
+  const banding = lalu ? `<b class="${keluar >= lalu ? 'out' : 'in'}">${keluar >= lalu ? 'naik' : 'turun'} ${Math.abs((keluar - lalu) / lalu * 100).toFixed(0)}%</b> (${rp(lalu)})` : 'Belum ada data';
   return periode()
-    + `<section class="saldo">Saldo bersih<b>${rp(masuk - keluar)}</b><div><span>Masuk<br>${rp(masuk)}</span><span>Keluar<br>${rp(keluar)}</span></div></section>
-    <h2>Insight</h2>
-    <div class="row"><span>Pengeluaran terbesar</span><b>${top ? esc(top[0]) + ', ' + rp(top[1]) : '-'}</b></div>
-    <div class="row"><span>Rata-rata keluar per hari</span><b>${rp(keluar / n)}</b></div>
-    <div class="row"><span>Dibanding periode lalu</span><b>${lalu ? (keluar >= lalu ? 'Naik ' : 'Turun ') + Math.abs((keluar - lalu) / lalu * 100).toFixed(0) + '%' : 'Belum ada data'}</b></div>
-    <h2>Transaksi terakhir</h2>${rows(5)}`;
+    + `<section class="saldo">Saldo bersih<b>${rp(masuk - keluar)}</b><div><span>Pemasukan<strong>${rp(masuk)}</strong></span><span>Pengeluaran<strong>${rp(keluar)}</strong></span></div></section>
+    <h2>Insight</h2><div class="card">
+    <div class="row"><span>Pengeluaran terbesar</span><b>${top ? esc(top[0]) + '<br>' + rp(top[1]) : '-'}</b></div>
+    <div class="row"><span>Rata-rata per hari</span><b>${rp(keluar / n)}</b></div>
+    <div class="row"><span>Dibanding periode lalu</span><span>${banding}</span></div></div>
+    <h2>Terbaru</h2><div class="card">${rows(5)}</div>`;
 }
 
 let shown = [];
 function rows(batas) {
   shown = semua().filter(t => batas || (!filter.cat || t.cat === filter.cat) && (!filter.date || t.date === filter.date) && [t.desc, t.note, t.source].join(' ').toLowerCase().includes(filter.q.toLowerCase()))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.row || 999) - (a.row || 999));
-  return shown.slice(0, batas || 150).map((t, i) => `<div class="row" data-i="${i}" role="button" tabindex="0"><span>${esc(t.desc)}<br><small>${t.date}, ${esc(t.source)} ${esc(t.note)} ${t.error ? '(gagal: ' + esc(t.error) + ')' : t.pending ? '(menunggu)' : ''}</small></span><span class="${t.kind}">${t.kind === 'in' ? '+' : '-'} ${rp(t.amount)}</span></div>`).join('') || '<p class="empty">Tidak ada transaksi.</p>';
+  return shown.slice(0, batas || 150).map((t, i) => `<div class="row" data-i="${i}" role="button" tabindex="0"><i class="av" style="background:${warna(t.cat)}">${esc(t.cat.charAt(0))}</i><span class="grow"><b>${esc(t.desc)}</b><br><small>${esc(t.cat)}, ${esc(t.source)}, ${t.date.slice(8)}/${t.date.slice(5, 7)} ${esc(t.note)} ${t.error ? '(gagal: ' + esc(t.error) + ')' : t.pending ? '(menunggu)' : ''}</small></span><span class="${t.kind}">${t.kind === 'in' ? '+' : '-'} ${rp(t.amount)}</span></div>`).join('') || '<p class="empty">Tidak ada transaksi.</p>';
 }
 function history() {
   const cats = [...new Set(semua().map(t => t.cat))];
@@ -151,6 +175,7 @@ function move() {
 function render() {
   if (!token) return;
   $('#status').textContent = loading ? 'Memuat data dari spreadsheet…' : queue.length ? queue.length + ' catatan belum terkirim' : 'Tersinkron';
+  $('#title').textContent = {home: 'Halo, ini keuanganmu', chart: 'Grafik', history: 'Riwayat', money: 'Dompet'}[tab];
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if (tab === 'money' && $('#bal')) { $('#bal').innerHTML = saldo(); return; }
   if (tab === 'history' && $('#list')) { $('#list').innerHTML = rows(); return; }
@@ -227,9 +252,10 @@ function detail(t) {
 
 document.addEventListener('click', e => {
   if (!token || $('#sheet').contains(e.target)) return;
-  const x = e.target.closest('[data-tab],[data-period],[data-i],#add');
+  const x = e.target.closest('[data-tab],[data-period],[data-i],#add,#awal');
   if (!x) return;
   if (x.id === 'add') { $('#sheet').onclick = null; return formTx(); }
+  if (x.id === 'awal') return formAwal();
   if (x.dataset.i) return detail(shown[x.dataset.i]);
   if (x.dataset.tab) { tab = x.dataset.tab; $('#view').innerHTML = ''; }
   if (x.dataset.period) period = x.dataset.period;
